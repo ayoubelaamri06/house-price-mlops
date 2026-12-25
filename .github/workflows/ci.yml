@@ -8,7 +8,7 @@ on:
 jobs:
 
   test:
-    name: Run Tests
+    name: Lint and Test
     runs-on: ubuntu-latest
 
     steps:
@@ -18,7 +18,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.12"
           cache: "pip"
 
       - name: Install dependencies
@@ -44,7 +44,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.12"
           cache: "pip"
 
       - name: Install dependencies
@@ -64,17 +64,17 @@ jobs:
 
           for i in $(seq 1 30); do
             if curl -s -f http://localhost:5000/health > /dev/null 2>&1; then
-              echo "MLflow server is ready"
+              echo "MLflow server is up after ${i}s"
               exit 0
             fi
             sleep 1
           done
 
-          echo "MLflow server failed to start"
+          echo "MLflow server did not become healthy in time."
           cat mlflow_server.log
           exit 1
 
-      - name: Run DVC pipeline
+      - name: Run the pipeline
         run: dvc repro --force
 
       - name: Show metrics
@@ -86,8 +86,8 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| MAE | $(python -c "import json; print(f\"{json.load(open('metrics.json'))['mae']:,.2f}\")") |" >> $GITHUB_STEP_SUMMARY
-          echo "| RMSE | $(python -c "import json; print(f\"{json.load(open('metrics.json'))['rmse']:,.2f}\")") |" >> $GITHUB_STEP_SUMMARY
+          echo "| MAE | $(python -c "import json; print(f\"{json.load(open('metrics.json'))['mae']:,.0f}\")") |" >> $GITHUB_STEP_SUMMARY
+          echo "| RMSE | $(python -c "import json; print(f\"{json.load(open('metrics.json'))['rmse']:,.0f}\")") |" >> $GITHUB_STEP_SUMMARY
           echo "| R2 | $(python -c "import json; print(f\"{json.load(open('metrics.json'))['r2']:.4f}\")") |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Git SHA:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
