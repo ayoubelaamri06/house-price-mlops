@@ -1,0 +1,93 @@
+name: CI - Code Quality and Training
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: pytest tests/ -v --tb=short
+
+  train:
+    name: DVC Pipeline
+    runs-on: ubuntu-latest
+    needs: test
+
+    env:
+      MLFLOW_TRACKING_URI: http://localhost:5000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Verify dataset
+        run: test -f data/raw/house_data.csv
+
+      - name: Start a local MLflow server
+        run: |
+          mlflow server \
+            --host 127.0.0.1 \
+            --port 5000 \
+            --backend-store-uri sqlite:///mlflow.db \
+            --default-artifact-root ./mlruns_artifacts \
+            > mlflow_server.log 2>&1 &
+
+          for i in $(seq 1 30); do
+            if curl -s -f http://localhost:5000/health > /dev/null 2>&1; then
+              echo "MLflow server is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "MLflow server failed to start"
+          cat mlflow_server.log
+          exit 1
+
+      - name: Run DVC pipeline
+        run: dvc repro --force
+
+      - name: Show metrics
+        run: dvc metrics show
+
+      - name: Write job summary
+        run: |
+          echo "## House Price Pipeline Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| MAE | $(python -c "import json; print(f\"{json.load(open('metrics.json'))['mae']:,.2f}\")") |" >> $GITHUB_STEP_SUMMARY
+          echo "| RMSE | $(python -c "import json; print(f\"{json.load(open('metrics.json'))['rmse']:,.2f}\")") |" >> $GITHUB_STEP_SUMMARY
+          echo "| R2 | $(python -c "import json; print(f\"{json.load(open('metrics.json'))['r2']:.4f}\")") |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Git SHA:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
