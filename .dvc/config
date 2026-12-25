@@ -1,0 +1,4 @@
+[core]
+    remote = file
+['remote "file"']
+    url = C:/Users/elaam/OneDrive/Desktop/IASCIDMLOPS2/file
